@@ -761,7 +761,7 @@
     "countCash": "Contar tu dinero",
     "withSavings": "Dinero + ahorros",
     "toSavings": "A ahorros: {fund}",
-    "howSavings": "La línea azul suma tus ahorros a tu dinero: lo que hay hoy en cada fondo, los depósitos que planeaste y los intereses de cada fondo, calculados día a día a su tasa y cambiando a la siguiente cuando termina una promocional. Los depósitos planeados aparecen en azul encima de la barra de ese día: salen de tu dinero, pero no son gasto.",
+    "howSavings": "La línea azul suma tus ahorros a tu dinero: lo que hay hoy en cada cuenta, los depósitos que planeaste y los intereses de cada cuenta, calculados día a día a su tasa (solo hasta su tope, si tiene, y la tasa menor después) y cambiando a la siguiente cuando termina una promocional. Los depósitos planeados aparecen en azul encima de la barra de ese día: salen de tu dinero, pero no son gasto.",
     "savings": "Ahorros"
   },
   "onboarding": {

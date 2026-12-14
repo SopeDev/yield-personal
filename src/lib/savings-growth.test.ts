@@ -81,3 +81,18 @@ test("a rate tier earns its rate only up to its cap and the rate above it on the
   const year = projectSavings({ today: "2026-01-01", days: 364, funds: [fund({ balanceCents: 1000000, capCents: 1000000, aboveBps: 0 })] });
   assert.equal(year.days.at(-1)!.interestCents, 150000);
 });
+
+test("the forecast grows two accounts at once: one tiered that deposits past its cap, one at a flat rate", () => {
+  // Nu: 9,000 at 15% up to 10,000 then 6%, plus 2,000 on the 15th; another bank: 5,000 at 13%.
+  const nu = fund({ id: "nu", balanceCents: 900000, capCents: 1000000, aboveBps: 600, deposit: { cents: 200000, rhythm: { kind: "MONTH_DAYS", days: [15] } } });
+  const other = fund({ id: "other", balanceCents: 500000, rateBps: 1300 });
+  const growth = projectSavings({ today: "2026-12-14", days: 2, funds: [nu, other] });
+  const day = (bps: number, cents: number) => (cents * bps) / 10000 / 365;
+  // Day 1: Nu all under the cap; day 2 (the 15th): the deposit takes it to ~11,000, 1,000 of it earning 6%.
+  const nu1 = 900000 + day(1500, 900000);
+  const other1 = 500000 + day(1300, 500000);
+  const nu2 = nu1 + 200000 + day(1500, 1000000) + day(600, nu1 + 200000 - 1000000);
+  const other2 = other1 + day(1300, other1);
+  assert.equal(growth.days[1].savingsCents, Math.round(nu2 + other2));
+  assert.deepEqual(growth.events.map((event) => [event.date, event.cents]), [["2026-12-15", -200000]]);
+});
