@@ -73,11 +73,12 @@ export async function deleteSavingsMovement(formData: FormData) {
 export async function createGoalFund(_state: FormState, formData: FormData): Promise<FormState> {
   const userId = await requireActionUserId();
   const name = readText(formData, "name");
-  const targetCents = parseAmountToCents(readText(formData, "target"));
+  // The target is optional: an account can just hold savings.
+  const targetCents = parseOptionalAmountToCents(readText(formData, "target"));
 
   const fieldErrors: FormState["fieldErrors"] = {};
   if (!name || name.length > MAX_NAME_LENGTH) fieldErrors.name = "name";
-  if (!targetCents) fieldErrors.target = "amount";
+  if (targetCents === undefined) fieldErrors.target = "amount";
   if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
 
   // A goal saves in one currency, moved from and to that currency's cash wallet.
@@ -85,10 +86,10 @@ export async function createGoalFund(_state: FormState, formData: FormData): Pro
   if (!isCurrency(currency)) return { fieldErrors: { currency: "generic" } };
   await db.savingsFund.create({ data: { userId, kind: "GOAL", ...seal("SavingsFund", { name, targetCents }), currency } });
   revalidatePath(`/${localeFromForm(formData)}`, "layout");
-  return {};
+  return { savedAt: Date.now() };
 }
 
-/** The emergency fund sets how many months of spending it covers; goals set a name and a target amount. */
+/** The emergency fund sets how many months of spending it covers; other accounts set a name and an optional target. */
 export async function updateSavingsFund(_state: FormState, formData: FormData): Promise<FormState> {
   const userId = await requireActionUserId();
   const id = readText(formData, "id");
@@ -102,10 +103,10 @@ export async function updateSavingsFund(_state: FormState, formData: FormData): 
     await db.savingsFund.update({ where: { id }, data: { coverMonths } });
   } else {
     const name = readText(formData, "name");
-    const targetCents = parseAmountToCents(readText(formData, "target"));
+    const targetCents = parseOptionalAmountToCents(readText(formData, "target"));
     const fieldErrors: FormState["fieldErrors"] = {};
     if (!name || name.length > MAX_NAME_LENGTH) fieldErrors.name = "name";
-    if (!targetCents) fieldErrors.target = "amount";
+    if (targetCents === undefined) fieldErrors.target = "amount";
     if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
     await db.savingsFund.update({ where: { id }, data: seal("SavingsFund", { name, targetCents }) });
   }
@@ -114,7 +115,7 @@ export async function updateSavingsFund(_state: FormState, formData: FormData): 
   return {};
 }
 
-/** Goals can be archived; the emergency fund always exists. */
+/** Accounts can be archived; the emergency fund always exists. */
 export async function archiveGoalFund(formData: FormData) {
   const userId = await requireActionUserId();
   const id = readText(formData, "id");
@@ -123,28 +124,62 @@ export async function archiveGoalFund(formData: FormData) {
   revalidatePath(`/${localeFromForm(formData)}`, "layout");
 }
 
-/**
- * Sets how a fund grows: its annual interest rate (a percentage; blank for none), optionally until a day with the rate
- * after it, and a planned deposit (an amount and how often; zero or blank for none), which the forecast moves from cash
- * into the fund on its days.
- */
-export async function setFundGrowth(_state: FormState, formData: FormData): Promise<FormState> {
-  const userId = await requireActionUserId();
+async function ownFund(userId: string, formData: FormData) {
   const id = readText(formData, "id");
-  if (!isUuid(id)) return { error: "generic" };
-  const fund = await db.savingsFund.findFirst({ where: { id, userId, archivedAt: null }, select: { id: true } });
+  if (!isUuid(id)) return null;
+  return db.savingsFund.findFirst({ where: { id, userId, archivedAt: null }, select: { id: true } });
+}
+
+/**
+ * Sets the interest a fund earns: an annual rate (a percentage; blank for none), optionally only up to an amount with
+ * a rate on the rest (a tier by balance), and optionally a promotion's last day with the rate on everything after it.
+ */
+export async function setFundInterest(_state: FormState, formData: FormData): Promise<FormState> {
+  const userId = await requireActionUserId();
+  const fund = await ownFund(userId, formData);
   if (!fund) return { error: "generic" };
 
   const fieldErrors: FormState["fieldErrors"] = {};
   const rateText = readText(formData, "rate");
   const rate = rateText === "" ? null : parseRatePercent(rateText);
   if (rateText !== "" && rate === null) fieldErrors.rate = "rate";
+  // A rate typed as 0 counts as none for the parts that allow it (above the cap, after a promotion).
+  const optionalRate = (text: string) => (text === "" || Number(text.replace(",", ".")) === 0 ? 0 : parseRatePercent(text));
+  const capCents = parseOptionalAmountToCents(readText(formData, "cap"));
+  if (capCents === undefined || (capCents !== null && rate === null)) fieldErrors.cap = "amount";
+  const above = optionalRate(readText(formData, "above"));
+  if (above === null) fieldErrors.above = "rate";
   const until = readText(formData, "until");
-  const afterText = readText(formData, "after");
-  const after = afterText === "" ? null : parseRatePercent(afterText);
   if (until !== "" && (!isDateKey(until) || rate === null)) fieldErrors.until = "date";
-  if (until !== "" && after === null && afterText !== "0") fieldErrors.after = "rate";
-  // Zero (or blank) removes the planned deposit.
+  const after = optionalRate(readText(formData, "after"));
+  if (after === null) fieldErrors.after = "rate";
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+
+  const tiered = rate !== null && capCents != null;
+  await db.savingsFund.update({
+    where: { id: fund.id },
+    data: {
+      interestRateBps: rate,
+      ...seal("SavingsFund", { interestCapCents: tiered ? capCents : null }),
+      interestAboveBps: tiered ? above : null,
+      interestUntil: until === "" ? null : dateFromKey(until),
+      interestAfterBps: until === "" ? null : after,
+    },
+  });
+  revalidatePath(`/${localeFromForm(formData)}`, "layout");
+  return { savedAt: Date.now() };
+}
+
+/**
+ * Sets a fund's planned deposit (an amount and how often; zero or blank for none), which the forecast moves from cash
+ * into the fund on its days.
+ */
+export async function setFundDeposit(_state: FormState, formData: FormData): Promise<FormState> {
+  const userId = await requireActionUserId();
+  const fund = await ownFund(userId, formData);
+  if (!fund) return { error: "generic" };
+
+  const fieldErrors: FormState["fieldErrors"] = {};
   const parsedDeposit = parseOptionalAmountToCents(readText(formData, "deposit"));
   if (parsedDeposit === undefined) fieldErrors.deposit = "amount";
   const depositCents = parsedDeposit ?? null;
@@ -153,11 +188,8 @@ export async function setFundGrowth(_state: FormState, formData: FormData): Prom
   if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
 
   await db.savingsFund.update({
-    where: { id },
+    where: { id: fund.id },
     data: {
-      interestRateBps: rate,
-      interestUntil: until === "" ? null : dateFromKey(until),
-      interestAfterBps: until === "" ? null : (after ?? 0),
       ...seal("SavingsFund", { depositCents }),
       depositRhythm: schedule?.kind ?? null,
       depositAnchor: schedule && schedule.kind !== "MONTH_DAYS" ? dateFromKey(schedule.anchor) : null,

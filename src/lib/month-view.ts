@@ -378,6 +378,8 @@ async function growingFunds(userId: string, currency: string, today: string): Pr
       rateBps: fund.interestRateBps,
       rateUntil: fund.interestUntil ? dateKeyOf(fund.interestUntil) : null,
       afterBps: fund.interestAfterBps,
+      capCents: fund.interestCapCents === null ? null : inMain(fund.interestCapCents),
+      aboveBps: fund.interestAboveBps,
       deposit: rhythm && fund.depositCents ? { cents: inMain(fund.depositCents), rhythm } : null,
       // Planned days from a little before today on that deposits already made (matched in the fund's own currency), so
       // they aren't moved again, and those partly made, which move only the rest.

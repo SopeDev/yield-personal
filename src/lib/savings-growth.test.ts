@@ -66,3 +66,18 @@ test("a planned deposit split in several adds up, and one only partly made leave
   const growth = projectSavings({ today: "2026-10-15", days: 20, funds: [fund({ rateBps: null, deposit, partlyMade: { "2026-10-15": 100000 } })] });
   assert.deepEqual(growth.events.map((event) => [event.date, event.cents]), [["2026-10-15", -100000], ["2026-10-30", -200000]]);
 });
+
+test("a rate tier earns its rate only up to its cap and the rate above it on the rest", () => {
+  const tiered = fund({ balanceCents: 1500000, capCents: 1000000, aboveBps: 600 });
+  // 15% on 10,000 and 6% on 5,000: 1,800 a year.
+  assert.equal(Math.round(dailyInterestCents(tiered, "2026-10-15") * 365), 180000);
+  // Under the cap, all of it earns the top rate.
+  assert.equal(Math.round(dailyInterestCents({ ...tiered, balanceCents: 800000 }, "2026-10-15") * 365), 120000);
+  // Nothing above the cap when no rate is set for it.
+  assert.equal(Math.round(dailyInterestCents({ ...tiered, aboveBps: null }, "2026-10-15") * 365), 150000);
+  // A promotion's end puts the whole balance on the rate after it.
+  assert.equal(Math.round(dailyInterestCents({ ...tiered, rateUntil: "2026-10-14", afterBps: 800 }, "2026-10-15") * 365), 120000);
+  // In the forecast, interest that takes the balance past the cap earns only the rate above it: no compounding at 0%.
+  const year = projectSavings({ today: "2026-01-01", days: 364, funds: [fund({ balanceCents: 1000000, capCents: 1000000, aboveBps: 0 })] });
+  assert.equal(year.days.at(-1)!.interestCents, 150000);
+});

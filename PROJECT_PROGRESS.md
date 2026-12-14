@@ -155,10 +155,10 @@ Last updated: 2026-10-10
 - Weekly and every-two-weeks planned deposits start on their "starting" date: the same weekday before it no longer shows a deposit in the forecast or the month. The fund's interest and deposits form keeps what was saved (React's form reset showed "Once a month" after saving). Checked with tests.
 - Planned deposits get a "Remove planned deposit" link under the fund's interest and deposits form, like the balance goal's, instead of relying on setting the amount to 0 (which still works).
 - Cards screen shows what's worth acting on: per card, every closed statement still unpaid (as far back as the month view carries them), the last one paid, and every one still to close. A "History" link opens the card's every closed statement since its first charge, newest first, each still opening to its charges and paid toggle. Checked with tests.
+- Savings accounts and rate tiers: goals became "Savings accounts" (one per bank or app, target optional, the emergency fund listed first), each opening a sheet with its target, interest, and planned deposit saved separately, no nested toggles, and Add or withdraw a button at the top. An account's rate can stop at an amount with another rate on the rest (15% up to $10,000, then 6%), in what it earns and in the forecast. Checked with tests.
 
 ## Next
 
-- Savings: rate tiers by balance (a higher rate only up to an amount, like 15% on the first $25,000), if they turn out to matter.
 - Custom stats, next: a limit on an average stat ("$180 of $300 this week", the limit stored encrypted), and possibly how many times something was bought.
 - Encryption at rest, step 3 (optional tidy-up, skipped for now): drop the emptied plaintext columns and the `*_clear_plaintext` triggers, and make the required copies NOT NULL. The columns are empty, so leaving them costs nothing; dropping them can't be undone.
 

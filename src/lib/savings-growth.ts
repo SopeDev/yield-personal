@@ -13,6 +13,9 @@ export type GrowingFund = {
   /** The last day of a promotional rate ("YYYY-MM-DD"); after it the fund earns `afterBps`. */
   rateUntil: string | null;
   afterBps: number | null;
+  /** A rate tier by balance: `rateBps` is earned only up to this amount, and `aboveBps` on the rest (none when null). */
+  capCents?: number | null;
+  aboveBps?: number | null;
   deposit: { cents: number; rhythm: RecurringIncomeRhythm } | null;
   /** Planned deposit days already done (see `matchDeposits`), which the forecast no longer moves. */
   doneDates: string[];
@@ -29,9 +32,24 @@ export function rateOn(fund: Pick<GrowingFund, "rateBps" | "rateUntil" | "afterB
   return fund.rateBps ?? 0;
 }
 
-/** Interest a fund earns a day on its balance now, at today's rate. */
-export function dailyInterestCents(fund: Pick<GrowingFund, "balanceCents" | "rateBps" | "rateUntil" | "afterBps">, today: string) {
-  return (fund.balanceCents * rateOn(fund, today)) / 10000 / DAYS_PER_YEAR;
+type Rates = Pick<GrowingFund, "rateBps" | "rateUntil" | "afterBps" | "capCents" | "aboveBps">;
+
+/**
+ * Interest a year on a balance at a day's rates. With a tier, the rate is earned only on the balance up to its cap
+ * and the rate above it on the rest (15% on the first 10,000, 6% beyond). A promotional rate's end replaces both:
+ * from the day after, the whole balance earns the rate after it.
+ */
+export function yearlyInterestCents(fund: Rates, balanceCents: number, dateKey: string) {
+  if (balanceCents <= 0) return 0;
+  if (fund.rateUntil && dateKey > fund.rateUntil) return (balanceCents * (fund.afterBps ?? 0)) / 10000;
+  const rate = fund.rateBps ?? 0;
+  if (fund.capCents == null || balanceCents <= fund.capCents) return (balanceCents * rate) / 10000;
+  return (fund.capCents * rate + (balanceCents - fund.capCents) * (fund.aboveBps ?? 0)) / 10000;
+}
+
+/** Interest a fund earns a day on its balance now, at today's rates. */
+export function dailyInterestCents(fund: Pick<GrowingFund, "balanceCents"> & Rates, today: string) {
+  return yearlyInterestCents(fund, fund.balanceCents, today) / DAYS_PER_YEAR;
 }
 
 /**
@@ -69,7 +87,7 @@ export function projectSavings({ today, days, funds }: { today: string; days: nu
         deposited += due;
         events.push({ date, kind: "savings", label: fund.name, cents: -due, estimated: false, overdue: false });
       }
-      const earned = (balances[which] * rateOn(fund, date)) / 10000 / DAYS_PER_YEAR;
+      const earned = yearlyInterestCents(fund, balances[which], date) / DAYS_PER_YEAR;
       balances[which] += earned;
       interest += earned;
     });

@@ -438,6 +438,10 @@ model SavingsFund {
   /// When a promotional rate ends: from the day after, the fund earns `interestAfterBps` instead.
   interestUntil    DateTime?    @map("interest_until") @db.Date
   interestAfterBps Int?         @map("interest_after_bps")
+  /// A rate tier by balance: `interestRateBps` is earned only up to this amount (encrypted; read as `interestCapCents`)
+  /// and `interestAboveBps` on the rest. Until a promotional rate ends; after it, `interestAfterBps` on everything.
+  interestCapEnc   String?      @map("interest_cap_enc")
+  interestAboveBps Int?         @map("interest_above_bps")
   /// A planned deposit, for the forecast: this amount (encrypted; read as `depositCents`) moved from cash into the
   /// fund on each of its days, set like a recurring income's (days of the month, or weekly or every two weeks from
   /// a date).

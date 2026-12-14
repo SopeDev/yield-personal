@@ -20,8 +20,11 @@ export function SavingsMovementForm({ locale, today, funds, messages }: {
   const clientId = useClientId(state.savedAt);
   const errors = state.fieldErrors ?? {};
 
+  // Saved: cleared for the next one, and the sheet it opened in closes.
   useEffect(() => {
-    if (state.savedAt) formRef.current?.reset();
+    if (!state.savedAt) return;
+    formRef.current?.reset();
+    formRef.current?.closest("dialog")?.close();
   }, [state.savedAt]);
 
   return (
@@ -86,8 +89,10 @@ export function EmergencyMonthsForm({ locale, fundId, coverMonths, messages }: {
   );
 }
 
-/** Adds a savings goal, or edits one when `initial` is given. */
-/** Adds a savings goal, or edits one when `initial` is given. A new goal picks its currency from `currencies` (the main one first). */
+/**
+ * Adds a savings account, or edits one when `initial` is given; its target is optional. A new account picks its
+ * currency from `currencies` (the main one first), and once added the form clears and the sheet it opened in closes.
+ */
 export function GoalForm({ locale, messages, initial, currencies = [] }: {
   locale: string;
   messages: Messages;
@@ -97,8 +102,14 @@ export function GoalForm({ locale, messages, initial, currencies = [] }: {
   const [state, formAction, pending] = useActionState<FormState, FormData>(initial ? updateSavingsFund : createGoalFund, {});
   const errors = state.fieldErrors ?? {};
   const idPrefix = initial ? `goal-${initial.id}` : "goal-new";
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!state.savedAt || initial) return;
+    formRef.current?.reset();
+    formRef.current?.closest("dialog")?.close();
+  }, [state.savedAt, initial]);
   return (
-    <form action={formAction} className="space-y-5 p-4">
+    <form action={formAction} className="space-y-5 p-4" ref={formRef}>
       <input name="locale" type="hidden" value={locale} />
       {initial ? <input name="id" type="hidden" value={initial.id} /> : null}
       <Field error={errors.name} errors={messages.errors} htmlFor={`${idPrefix}-name`} label={messages.savings.goalName}>

@@ -38,6 +38,7 @@ export const ENCRYPTED_FIELDS = {
     name: { copy: "nameEnc", column: "name_enc", kind: "text", optional: true, context: "savings_funds.name" },
     targetCents: { copy: "targetEnc", column: "target_enc", kind: "int", optional: true, context: "savings_funds.target_cents" },
     depositCents: { copy: "depositEnc", column: "deposit_enc", kind: "int", optional: true, context: "savings_funds.deposit_cents" },
+    interestCapCents: { copy: "interestCapEnc", column: "interest_cap_enc", kind: "int", optional: true, context: "savings_funds.interest_cap_cents" },
   },
   SavingsMovement: {
     amountCents: { copy: "amountEnc", column: "amount_enc", kind: "int", optional: false, context: "savings_movements.amount_cents" },
@@ -196,6 +197,7 @@ export function withEncryption(base: PrismaClient) {
         name: { needs: { nameEnc: true }, compute: (row) => optionalText(row.nameEnc, F.SavingsFund.name.context) },
         targetCents: { needs: { targetEnc: true }, compute: (row) => optionalInt(row.targetEnc, F.SavingsFund.targetCents.context) },
         depositCents: { needs: { depositEnc: true }, compute: (row) => optionalInt(row.depositEnc, F.SavingsFund.depositCents.context) },
+        interestCapCents: { needs: { interestCapEnc: true }, compute: (row) => optionalInt(row.interestCapEnc, F.SavingsFund.interestCapCents.context) },
       },
       savingsMovement: {
         amountCents: { needs: { amountEnc: true }, compute: (row) => requiredInt(row.amountEnc, F.SavingsMovement.amountCents.context) },
