@@ -372,8 +372,8 @@ async function growingFunds(userId: string, currency: string, today: string): Pr
     )] : [];
     return {
       id: fund.id,
-      // The emergency fund's name is shown in the interface's language.
-      name: fund.kind === "EMERGENCY" ? "" : (fund.name ?? ""),
+      // An emergency fund without a name of its own is shown as "Emergency fund" in the interface's language.
+      name: fund.name ?? "",
       balanceCents: inMain(own.reduce((sum, movement) => sum + movement.amountCents, 0)),
       rateBps: fund.interestRateBps,
       rateUntil: fund.interestUntil ? dateKeyOf(fund.interestUntil) : null,
@@ -410,7 +410,7 @@ export async function loadPlannedDeposits(userId: string, month: MonthKey, curre
     const own = movements.filter((movement) => movement.fundId === fund.id).map((movement) => ({ date: dateKeyOf(movement.date), amountCents: movement.amountCents }));
     return [...matchDeposits(depositDays(rhythm, from, to), own, fund.depositCents!)].map(([date, made]) => ({
       fundId: fund.id,
-      fundName: fund.kind === "EMERGENCY" ? "" : (fund.name ?? ""),
+      fundName: fund.name ?? "",
       currency: fund.currency,
       date,
       plannedCents: fund.depositCents!,

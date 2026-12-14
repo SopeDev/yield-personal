@@ -70,28 +70,43 @@ export function SavingsMovementForm({ locale, today, funds, messages }: {
   );
 }
 
-/** How many months of spending the emergency fund should cover. */
-export function EmergencyMonthsForm({ locale, fundId, coverMonths, messages }: { locale: string; fundId: string; coverMonths: number; messages: Messages }) {
+/**
+ * Once a form in an account's sheet saves, the sheet closes, so the account's card shows what changed: the sign that
+ * it was saved. Returns the ref for the form.
+ */
+export function useCloseOnSave(savedAt: number | undefined) {
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (savedAt) formRef.current?.closest("dialog")?.close();
+  }, [savedAt]);
+  return formRef;
+}
+
+/** The emergency fund's optional name (where it sits, like "Nu") and how many months of spending it should cover. */
+export function EmergencyMonthsForm({ locale, fundId, coverMonths, name, messages }: { locale: string; fundId: string; coverMonths: number; name: string; messages: Messages }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(updateSavingsFund, {});
+  const formRef = useCloseOnSave(state.savedAt);
+  const errors = state.fieldErrors ?? {};
   return (
-    <form action={formAction} className="flex items-end gap-3 p-4">
+    <form className="space-y-5 p-4" onSubmit={(event) => submitWithoutReset(event, formAction)} ref={formRef}>
       <input name="locale" type="hidden" value={locale} />
       <input name="id" type="hidden" value={fundId} />
-      <div className="flex-1">
-        <Field error={state.fieldErrors?.coverMonths} errors={messages.errors} htmlFor="cover-months" label={messages.savings.coverMonths}>
-          <input className={`${inputClass} font-mono`} defaultValue={coverMonths} id="cover-months" inputMode="numeric" max={24} min={1} name="coverMonths" required type="number" />
-        </Field>
-      </div>
-      <button className="min-h-12 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60" disabled={pending} type="submit">
-        {pending ? messages.common.saving : messages.common.save}
-      </button>
+      <Field error={errors.name} errors={messages.errors} htmlFor="emergency-name" label={messages.savings.emergencyName}>
+        <input className={inputClass} defaultValue={name} id="emergency-name" maxLength={40} name="name" placeholder={messages.savings.emergencyFund} />
+      </Field>
+      <Field error={errors.coverMonths} errors={messages.errors} htmlFor="cover-months" label={messages.savings.coverMonths}>
+        <input className={`${inputClass} font-mono`} defaultValue={coverMonths} id="cover-months" inputMode="numeric" max={24} min={1} name="coverMonths" required type="number" />
+      </Field>
+      {state.error ? <p className="text-sm text-loss" role="alert">{messages.errors[state.error]}</p> : null}
+      <SubmitButton label={messages.common.save} pending={pending} pendingLabel={messages.common.saving} />
     </form>
   );
 }
 
 /**
  * Adds a savings account, or edits one when `initial` is given; its target is optional. A new account picks its
- * currency from `currencies` (the main one first), and once added the form clears and the sheet it opened in closes.
+ * currency from `currencies` (the main one first). Once saved, the sheet it opened in closes (a new one's form is
+ * cleared by React's form reset).
  */
 export function GoalForm({ locale, messages, initial, currencies = [] }: {
   locale: string;
@@ -102,14 +117,15 @@ export function GoalForm({ locale, messages, initial, currencies = [] }: {
   const [state, formAction, pending] = useActionState<FormState, FormData>(initial ? updateSavingsFund : createGoalFund, {});
   const errors = state.fieldErrors ?? {};
   const idPrefix = initial ? `goal-${initial.id}` : "goal-new";
-  const formRef = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (!state.savedAt || initial) return;
-    formRef.current?.reset();
-    formRef.current?.closest("dialog")?.close();
-  }, [state.savedAt, initial]);
+  const formRef = useCloseOnSave(state.savedAt);
   return (
-    <form action={formAction} className="space-y-5 p-4" ref={formRef}>
+    // An edit saves without React's form reset, which would show the old values until the page catches up.
+    <form
+      action={initial ? undefined : formAction}
+      className="space-y-5 p-4"
+      onSubmit={initial ? (event) => submitWithoutReset(event, formAction) : undefined}
+      ref={formRef}
+    >
       <input name="locale" type="hidden" value={locale} />
       {initial ? <input name="id" type="hidden" value={initial.id} /> : null}
       <Field error={errors.name} errors={messages.errors} htmlFor={`${idPrefix}-name`} label={messages.savings.goalName}>

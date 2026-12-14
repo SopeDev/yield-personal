@@ -451,7 +451,8 @@
     "tierHint": "Si la tasa solo aplica hasta un monto (como 15% en los primeros $10,000), ese monto y la tasa sobre el resto.",
     "depositAmount": "Monto",
     "rateYear": "{rate}% anual",
-    "rateTiered": "{rate}% hasta {cap}, luego {above}%"
+    "rateTiered": "{rate}% hasta {cap}, luego {above}%",
+    "emergencyName": "Nombre (opcional)"
   },
   "manage": {
     "categoryKind": "Tipo",

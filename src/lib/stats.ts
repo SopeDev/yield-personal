@@ -868,7 +868,7 @@ const STATS = {
     explain: ({ savings }, messages, _, { label }) => {
       if (!savings || savings.funds.length === 0) return why(messages.explain.noSavings);
       const fundName = (fund: SavingsSnapshot["funds"][number]) => {
-        const name = fund.kind === "EMERGENCY" ? messages.savings.emergencyFund : (fund.name ?? "");
+        const name = fund.name || (fund.kind === "EMERGENCY" ? messages.savings.emergencyFund : "");
         return fund.original ? `${name} (${formatCents(fund.original.cents, fund.original.currency, true)})` : name;
       };
       const balanceCents = sum(savings.funds.map((fund) => fund.balanceCents));

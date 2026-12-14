@@ -7,6 +7,7 @@ import type { Messages } from "@/i18n/dictionaries";
 import { SALARY_SCHEDULES, type SalarySchedule } from "@/lib/onboarding";
 import { MoneyInput } from "./amount-input";
 import { Field, inputClass, SubmitButton, submitWithoutReset } from "./form-controls";
+import { useCloseOnSave } from "./savings-forms";
 
 export type FundInterestValues = { rate: string; cap: string; above: string; until: string; after: string };
 export type FundDepositValues = { deposit: string; schedule: SalarySchedule; days: string; anchor: string };
@@ -21,12 +22,13 @@ export type FundDepositValues = { deposit: string; schedule: SalarySchedule; day
  */
 export function FundInterestForm({ locale, fundId, initial, messages }: { locale: string; fundId: string; initial: FundInterestValues; messages: Messages }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(setFundInterest, {});
+  const formRef = useCloseOnSave(state.savedAt);
   const errors = state.fieldErrors ?? {};
   const m = messages.savings;
   const id = (name: string) => `${fundId}-${name}`;
 
   return (
-    <form className="space-y-5 p-4" onSubmit={(event) => submitWithoutReset(event, formAction)}>
+    <form className="space-y-5 p-4" onSubmit={(event) => submitWithoutReset(event, formAction)} ref={formRef}>
       <input name="locale" type="hidden" value={locale} />
       <input name="id" type="hidden" value={fundId} />
       <Field error={errors.rate} errors={messages.errors} htmlFor={id("rate")} label={m.rate}>
@@ -63,6 +65,7 @@ export function FundInterestForm({ locale, fundId, initial, messages }: { locale
 /** A planned deposit into an account, for the forecast: an amount and how often, with a link to remove it. */
 export function FundDepositForm({ locale, fundId, initial, messages }: { locale: string; fundId: string; initial: FundDepositValues; messages: Messages }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(setFundDeposit, {});
+  const formRef = useCloseOnSave(state.savedAt);
   const [schedule, setSchedule] = useState(initial.schedule);
   const errors = state.fieldErrors ?? {};
   const m = messages.savings;
@@ -71,7 +74,7 @@ export function FundDepositForm({ locale, fundId, initial, messages }: { locale:
 
   return (
     <div className="space-y-4 p-4">
-      <form className="space-y-5" onSubmit={(event) => submitWithoutReset(event, formAction)}>
+      <form className="space-y-5" onSubmit={(event) => submitWithoutReset(event, formAction)} ref={formRef}>
         <input name="locale" type="hidden" value={locale} />
         <input name="id" type="hidden" value={fundId} />
         <Field error={errors.deposit} errors={messages.errors} htmlFor={id("deposit")} label={m.depositAmount}>

@@ -98,9 +98,14 @@ export async function updateSavingsFund(_state: FormState, formData: FormData): 
   if (!fund) return { error: "generic" };
 
   if (fund.kind === "EMERGENCY") {
+    // Its name is optional (where it sits, like "Nu"): blank shows "Emergency fund" in the interface's language.
+    const name = readText(formData, "name");
     const coverMonths = Number(readText(formData, "coverMonths"));
-    if (!Number.isInteger(coverMonths) || coverMonths < MIN_COVER_MONTHS || coverMonths > MAX_COVER_MONTHS) return { fieldErrors: { coverMonths: "coverMonths" } };
-    await db.savingsFund.update({ where: { id }, data: { coverMonths } });
+    const fieldErrors: FormState["fieldErrors"] = {};
+    if (name.length > MAX_NAME_LENGTH) fieldErrors.name = "name";
+    if (!Number.isInteger(coverMonths) || coverMonths < MIN_COVER_MONTHS || coverMonths > MAX_COVER_MONTHS) fieldErrors.coverMonths = "coverMonths";
+    if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+    await db.savingsFund.update({ where: { id }, data: { coverMonths, ...seal("SavingsFund", { name: name || null }) } });
   } else {
     const name = readText(formData, "name");
     const targetCents = parseOptionalAmountToCents(readText(formData, "target"));
@@ -112,7 +117,7 @@ export async function updateSavingsFund(_state: FormState, formData: FormData): 
   }
 
   revalidatePath(`/${localeFromForm(formData)}`, "layout");
-  return {};
+  return { savedAt: Date.now() };
 }
 
 /** Accounts can be archived; the emergency fund always exists. */

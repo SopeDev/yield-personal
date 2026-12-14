@@ -451,7 +451,8 @@
     "tierHint": "If the rate only applies up to an amount (like 15% on the first $10,000), that amount and the rate on the rest.",
     "depositAmount": "Amount",
     "rateYear": "{rate}% a year",
-    "rateTiered": "{rate}% up to {cap}, then {above}%"
+    "rateTiered": "{rate}% up to {cap}, then {above}%",
+    "emergencyName": "Name (optional)"
   },
   "manage": {
     "categoryKind": "Type",

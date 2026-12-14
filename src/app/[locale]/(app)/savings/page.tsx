@@ -54,7 +54,7 @@ export default async function SavingsPage({ params }: PageProps<"/[locale]/savin
   const currencies = walletCurrencies(mainCurrency, methods);
   const emergency = funds.find((fund) => fund.kind === "EMERGENCY");
   const goals = funds.filter((fund) => fund.kind === "GOAL");
-  const fundLabel = (fund: (typeof funds)[number]) => (fund.kind === "EMERGENCY" ? messages.savings.emergencyFund : (fund.name ?? ""));
+  const fundLabel = (fund: (typeof funds)[number]) => fund.name || (fund.kind === "EMERGENCY" ? messages.savings.emergencyFund : "");
   const fundNames = new Map(funds.map((fund) => [fund.id, fundLabel(fund)]));
   type Fund = (typeof funds)[number];
   // What a fund earns at its rates today ("15% up to $10,000, then 6% · about $5 a day, $150 a month"), and when a
@@ -134,7 +134,10 @@ export default async function SavingsPage({ params }: PageProps<"/[locale]/savin
   const accountSummary = (fund: Fund) => (
     <span className="block space-y-2">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 truncate font-medium">{fundLabel(fund)}</span>
+        <span className="min-w-0 truncate font-medium">
+          {fundLabel(fund)}
+          {fund.kind === "EMERGENCY" && fund.name ? <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs font-normal text-muted-foreground">{messages.savings.emergencyFund}</span> : null}
+        </span>
         <span className="flex shrink-0 items-center gap-1">
           <Money cents={fund.balanceCents} className="text-lg text-gain" currency={fund.currency} />
           <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -180,7 +183,7 @@ export default async function SavingsPage({ params }: PageProps<"/[locale]/savin
           <dd><Money cents={fund.goalCents} /></dd>
         </div>
       </dl>
-      <EmergencyMonthsForm coverMonths={fund.coverMonths} fundId={fund.id} locale={locale} messages={messages} />
+      <EmergencyMonthsForm coverMonths={fund.coverMonths} fundId={fund.id} locale={locale} messages={messages} name={fund.name ?? ""} />
     </>
   );
 
