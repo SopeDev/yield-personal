@@ -9,7 +9,7 @@ const ACCOUNT_CATEGORY_KEYS: BuiltInCategoryKey[] = ["fixed", "extras"];
 
 /**
  * Every user starts with a Cash payment method, the categories every account needs (fixed bills and one-off extras),
- * and an emergency fund. The everyday categories come from the setup wizard, which knows what the person spends on.
+ * a savings account, and the emergency goal. The everyday categories come from the setup wizard, which knows what the person spends on.
  */
 export async function createUserDefaults(userId: string) {
   await db.$transaction([
@@ -18,6 +18,8 @@ export async function createUserDefaults(userId: string) {
       data: ACCOUNT_CATEGORY_KEYS.map((key, sortOrder) => ({ userId, key, sortOrder, kind: BUILT_IN_CATEGORY_KINDS[key] })),
       skipDuplicates: true,
     }),
+    // A first savings account (shown as "Savings" until named) and the emergency goal.
     db.savingsFund.create({ data: { userId, kind: "EMERGENCY" } }),
+    db.savingsGoal.create({ data: { userId, kind: "EMERGENCY" } }),
   ]);
 }

@@ -407,7 +407,7 @@ export default async function MonthPage({ params, searchParams }: PageProps<"/[l
                   date={deposit.date}
                   dateLabel={formatShortDate(dateFromKey(deposit.date), locale)}
                   fundId={deposit.fundId}
-                  fundName={deposit.fundName || messages.savings.emergencyFund}
+                  fundName={deposit.fundName || messages.savings.defaultAccount}
                   key={`${deposit.fundId}-${deposit.date}`}
                   locale={locale}
                   made={deposit.made ? {

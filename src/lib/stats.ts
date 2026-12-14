@@ -59,13 +59,14 @@ export type StatSettings = {
 export type Estimates = { spending: CategoryEstimate[]; incomeMonthlyCents: number };
 
 /**
- * Savings in the main currency right now, fund by fund (funds in other currencies aren't converted into it): each
- * fund's balance and goal, the emergency fund's goal being months of average spending plus installments owed.
+ * Savings in the main currency right now, account by account (accounts in other currencies at today's rate), and the
+ * goals they're measured against together, the emergency goal being months of average spending plus installments owed.
  */
 export type SavingsSnapshot = {
-  /** Amounts in the main currency; a fund in another currency keeps its own balance as `original`. */
-  funds: { kind: "EMERGENCY" | "GOAL"; name: string | null; balanceCents: number; goalCents: number; original?: { currency: string; cents: number } }[];
-  /** How the emergency fund's goal adds up, when there is one. */
+  /** Amounts in the main currency; an account in another currency keeps its own balance as `original`. */
+  funds: { kind: "EMERGENCY" | "GOAL"; name: string | null; balanceCents: number; original?: { currency: string; cents: number } }[];
+  goals: { kind: "EMERGENCY" | "TARGET"; name: string | null; goalCents: number }[];
+  /** How the emergency goal adds up, when there is one. */
   emergency: { coverMonths: number; emergencyCents: number; installmentsOwedCents: number } | null;
 };
 
@@ -857,7 +858,7 @@ const STATS = {
     value: ({ savings, currency }, messages) => {
       if (!savings) return null;
       const balanceCents = sum(savings.funds.map((fund) => fund.balanceCents));
-      const goalCents = sum(savings.funds.map((fund) => fund.goalCents));
+      const goalCents = sum(savings.goals.map((goal) => goal.goalCents));
       const goal = formatCents(goalCents, currency);
       const note: StatNote | undefined = goalCents <= 0 ? undefined
         : balanceCents >= goalCents ? { text: format(messages.month.goalReached, { goal }), tone: "gain" }
@@ -868,16 +869,16 @@ const STATS = {
     explain: ({ savings }, messages, _, { label }) => {
       if (!savings || savings.funds.length === 0) return why(messages.explain.noSavings);
       const fundName = (fund: SavingsSnapshot["funds"][number]) => {
-        const name = fund.name || (fund.kind === "EMERGENCY" ? messages.savings.emergencyFund : "");
+        const name = fund.name || messages.savings.defaultAccount;
         return fund.original ? `${name} (${formatCents(fund.original.cents, fund.original.currency, true)})` : name;
       };
       const balanceCents = sum(savings.funds.map((fund) => fund.balanceCents));
-      const goalCents = sum(savings.funds.map((fund) => fund.goalCents));
+      const goalCents = sum(savings.goals.map((goal) => goal.goalCents));
       const { emergency } = savings;
-      const goalLines = savings.funds.flatMap((fund) => fund.kind === "EMERGENCY" && emergency ? [
+      const goalLines = savings.goals.flatMap((goal) => goal.kind === "EMERGENCY" && emergency ? [
         amount(format(messages.explain.monthsOfSpending, { months: emergency.coverMonths }), emergency.emergencyCents, "+"),
         unlessZero(messages.savings.installmentsOwed, emergency.installmentsOwedCents, "+"),
-      ] : [unlessZero(fundName(fund), fund.goalCents, "+")]);
+      ] : [unlessZero(goal.name ?? "", goal.goalCents, "+")]);
       return explained(
         [
           block(...savings.funds.map((fund) => amount(fundName(fund), fund.balanceCents, "+")), amount(label, balanceCents, "=")),

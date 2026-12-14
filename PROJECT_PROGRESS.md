@@ -156,6 +156,7 @@ Last updated: 2026-10-10
 - Planned deposits get a "Remove planned deposit" link under the fund's interest and deposits form, like the balance goal's, instead of relying on setting the amount to 0 (which still works).
 - Cards screen shows what's worth acting on: per card, every closed statement still unpaid (as far back as the month view carries them), the last one paid, and every one still to close. A "History" link opens the card's every closed statement since its first charge, newest first, each still opening to its charges and paid toggle. Checked with tests.
 - Savings accounts and rate tiers: goals became "Savings accounts" (one per bank or app, target optional, the emergency fund listed first), each opening a sheet with its target, interest, and planned deposit saved separately, no nested toggles, and Add or withdraw a button at the top. An account's rate can stop at an amount with another rate on the rest (15% up to $10,000, then 6%), in what it earns and in the forecast. Checked with tests.
+- Savings accounts split from goals: accounts hold the money, interest, and planned deposits (any can be archived, the first one renamed); goals (the emergency goal first, then the others) measure all savings together, filled in order, with the total saved at the top. Migration moves each emergency fund's months and every account's target into goals. Checked with tests, and the migration on a local Postgres with encrypted data: goals decrypt, accounts keep their rates and lose their targets.
 
 ## Next
 

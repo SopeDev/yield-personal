@@ -70,62 +70,86 @@ export async function deleteSavingsMovement(formData: FormData) {
   revalidatePath(`/${localeFromForm(formData)}`, "layout");
 }
 
-export async function createGoalFund(_state: FormState, formData: FormData): Promise<FormState> {
+/** Adds a savings account: a name, and a currency (its money moves from and to that currency's cash wallet). */
+export async function createAccount(_state: FormState, formData: FormData): Promise<FormState> {
   const userId = await requireActionUserId();
   const name = readText(formData, "name");
-  // The target is optional: an account can just hold savings.
-  const targetCents = parseOptionalAmountToCents(readText(formData, "target"));
-
-  const fieldErrors: FormState["fieldErrors"] = {};
-  if (!name || name.length > MAX_NAME_LENGTH) fieldErrors.name = "name";
-  if (targetCents === undefined) fieldErrors.target = "amount";
-  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
-
-  // A goal saves in one currency, moved from and to that currency's cash wallet.
+  if (!name || name.length > MAX_NAME_LENGTH) return { fieldErrors: { name: "name" } };
   const currency = readText(formData, "currency") || await getMainCurrency(userId);
   if (!isCurrency(currency)) return { fieldErrors: { currency: "generic" } };
-  await db.savingsFund.create({ data: { userId, kind: "GOAL", ...seal("SavingsFund", { name, targetCents }), currency } });
+  await db.savingsFund.create({ data: { userId, kind: "GOAL", ...seal("SavingsFund", { name }), currency } });
   revalidatePath(`/${localeFromForm(formData)}`, "layout");
   return { savedAt: Date.now() };
 }
 
-/** The emergency fund sets how many months of spending it covers; other accounts set a name and an optional target. */
-export async function updateSavingsFund(_state: FormState, formData: FormData): Promise<FormState> {
+/** Renames a savings account. The first account's name may be left blank: it shows as "Savings". */
+export async function renameAccount(_state: FormState, formData: FormData): Promise<FormState> {
   const userId = await requireActionUserId();
   const id = readText(formData, "id");
   if (!isUuid(id)) return { error: "generic" };
-  const fund = await db.savingsFund.findFirst({ where: { id, userId }, select: { kind: true } });
+  const fund = await db.savingsFund.findFirst({ where: { id, userId, archivedAt: null }, select: { kind: true } });
   if (!fund) return { error: "generic" };
-
-  if (fund.kind === "EMERGENCY") {
-    // Its name is optional (where it sits, like "Nu"): blank shows "Emergency fund" in the interface's language.
-    const name = readText(formData, "name");
-    const coverMonths = Number(readText(formData, "coverMonths"));
-    const fieldErrors: FormState["fieldErrors"] = {};
-    if (name.length > MAX_NAME_LENGTH) fieldErrors.name = "name";
-    if (!Number.isInteger(coverMonths) || coverMonths < MIN_COVER_MONTHS || coverMonths > MAX_COVER_MONTHS) fieldErrors.coverMonths = "coverMonths";
-    if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
-    await db.savingsFund.update({ where: { id }, data: { coverMonths, ...seal("SavingsFund", { name: name || null }) } });
-  } else {
-    const name = readText(formData, "name");
-    const targetCents = parseOptionalAmountToCents(readText(formData, "target"));
-    const fieldErrors: FormState["fieldErrors"] = {};
-    if (!name || name.length > MAX_NAME_LENGTH) fieldErrors.name = "name";
-    if (targetCents === undefined) fieldErrors.target = "amount";
-    if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
-    await db.savingsFund.update({ where: { id }, data: seal("SavingsFund", { name, targetCents }) });
-  }
-
+  const name = readText(formData, "name");
+  if (name.length > MAX_NAME_LENGTH || (!name && fund.kind !== "EMERGENCY")) return { fieldErrors: { name: "name" } };
+  await db.savingsFund.update({ where: { id }, data: seal("SavingsFund", { name: name || null }) });
   revalidatePath(`/${localeFromForm(formData)}`, "layout");
   return { savedAt: Date.now() };
 }
 
-/** Accounts can be archived; the emergency fund always exists. */
-export async function archiveGoalFund(formData: FormData) {
+/** Archives a savings account: its movements stay in the history, and its balance leaves the savings. */
+export async function archiveAccount(formData: FormData) {
   const userId = await requireActionUserId();
   const id = readText(formData, "id");
   if (!isUuid(id)) return;
-  await db.savingsFund.updateMany({ where: { id, userId, kind: "GOAL" }, data: { archivedAt: new Date() } });
+  await db.savingsFund.updateMany({ where: { id, userId }, data: { archivedAt: new Date() } });
+  revalidatePath(`/${localeFromForm(formData)}`, "layout");
+}
+
+/** Adds a savings goal: a name and a target in the main currency, measured against all savings together. */
+export async function createGoal(_state: FormState, formData: FormData): Promise<FormState> {
+  const userId = await requireActionUserId();
+  const name = readText(formData, "name");
+  const targetCents = parseAmountToCents(readText(formData, "target"));
+  const fieldErrors: FormState["fieldErrors"] = {};
+  if (!name || name.length > MAX_NAME_LENGTH) fieldErrors.name = "name";
+  if (!targetCents) fieldErrors.target = "amount";
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+  await db.savingsGoal.create({ data: { userId, kind: "TARGET", ...seal("SavingsGoal", { name, targetCents: targetCents! }) } });
+  revalidatePath(`/${localeFromForm(formData)}`, "layout");
+  return { savedAt: Date.now() };
+}
+
+/** The emergency goal sets how many months of spending it covers; other goals set a name and a target. */
+export async function updateGoal(_state: FormState, formData: FormData): Promise<FormState> {
+  const userId = await requireActionUserId();
+  const id = readText(formData, "id");
+  if (!isUuid(id)) return { error: "generic" };
+  const goal = await db.savingsGoal.findFirst({ where: { id, userId, archivedAt: null }, select: { kind: true } });
+  if (!goal) return { error: "generic" };
+
+  if (goal.kind === "EMERGENCY") {
+    const coverMonths = Number(readText(formData, "coverMonths"));
+    if (!Number.isInteger(coverMonths) || coverMonths < MIN_COVER_MONTHS || coverMonths > MAX_COVER_MONTHS) return { fieldErrors: { coverMonths: "coverMonths" } };
+    await db.savingsGoal.update({ where: { id }, data: { coverMonths } });
+  } else {
+    const name = readText(formData, "name");
+    const targetCents = parseAmountToCents(readText(formData, "target"));
+    const fieldErrors: FormState["fieldErrors"] = {};
+    if (!name || name.length > MAX_NAME_LENGTH) fieldErrors.name = "name";
+    if (!targetCents) fieldErrors.target = "amount";
+    if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+    await db.savingsGoal.update({ where: { id }, data: seal("SavingsGoal", { name, targetCents: targetCents! }) });
+  }
+  revalidatePath(`/${localeFromForm(formData)}`, "layout");
+  return { savedAt: Date.now() };
+}
+
+/** Archives a goal; the emergency goal always stays. */
+export async function archiveGoal(formData: FormData) {
+  const userId = await requireActionUserId();
+  const id = readText(formData, "id");
+  if (!isUuid(id)) return;
+  await db.savingsGoal.updateMany({ where: { id, userId, kind: "TARGET" }, data: { archivedAt: new Date() } });
   revalidatePath(`/${localeFromForm(formData)}`, "layout");
 }
 

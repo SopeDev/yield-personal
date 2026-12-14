@@ -26,3 +26,16 @@ export function emergencyFundGoal({ averageMonthlyCents, coverMonths, installmen
   const goalCents = emergencyCents + installmentsOwedCents;
   return { emergencyCents, goalCents, pendingCents: Math.max(0, goalCents - balanceCents) };
 }
+
+/**
+ * Goals measure all savings together, filled in order: the first takes what's saved up to its amount, the next what's
+ * left, and so on, so 30,000 spread over several accounts counts once, toward one goal at a time.
+ */
+export function fillGoals<G extends { goalCents: number }>(totalCents: number, goals: G[]) {
+  let left = Math.max(0, totalCents);
+  return goals.map((goal) => {
+    const savedCents = Math.min(left, Math.max(0, goal.goalCents));
+    left -= savedCents;
+    return { ...goal, savedCents, pendingCents: Math.max(0, goal.goalCents - savedCents) };
+  });
+}

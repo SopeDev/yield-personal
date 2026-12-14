@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { archiveGoalFund, deleteSavingsMovement } from "@/app/actions/savings";
+import { archiveAccount, archiveGoal, deleteSavingsMovement } from "@/app/actions/savings";
 import { ChevronRight } from "lucide-react";
 import { DeleteButton } from "@/components/delete-button";
 import { InfoDialog } from "@/components/info-dialog";
 import { Money } from "@/components/money";
 import { FundDepositForm, FundInterestForm, type FundDepositValues, type FundInterestValues } from "@/components/fund-growth-form";
-import { EmergencyMonthsForm, GoalForm, SavingsMovementForm } from "@/components/savings-forms";
+import { AccountForm, EmergencyGoalForm, GoalForm, SavingsMovementForm } from "@/components/savings-forms";
 import { Card, Section } from "@/components/section";
 import { isLocale } from "@/i18n/config";
 import { format, getDictionary } from "@/i18n/dictionaries";
@@ -17,7 +17,7 @@ import { formatCents } from "@/lib/money";
 import { dateKeyOf } from "@/lib/months";
 import { dailyInterestCents, ratePercent } from "@/lib/savings-growth";
 import { loadSavingsView } from "@/lib/month-view";
-import { getActivePaymentMethods, getMainCurrency, walletCurrencies } from "@/lib/queries";
+import { getActivePaymentMethods, walletCurrencies } from "@/lib/queries";
 import { currentMonthKey, todayKey } from "@/lib/today";
 
 const HISTORY_LIMIT = 20;
@@ -48,15 +48,15 @@ export default async function SavingsPage({ params }: PageProps<"/[locale]/savin
   const messages = getDictionary(locale);
   const today = todayKey();
 
-  const [{ average, installmentsOwedCents, movements, funds }, methods, mainCurrency] = await Promise.all([
-    loadSavingsView(userId, currentMonthKey()), getActivePaymentMethods(userId), getMainCurrency(userId),
+  const [{ average, installmentsOwedCents, movements, accounts: funds, goals, totalCents, currency: mainCurrency }, methods] = await Promise.all([
+    loadSavingsView(userId, currentMonthKey()), getActivePaymentMethods(userId),
   ]);
   const currencies = walletCurrencies(mainCurrency, methods);
-  const emergency = funds.find((fund) => fund.kind === "EMERGENCY");
-  const goals = funds.filter((fund) => fund.kind === "GOAL");
-  const fundLabel = (fund: (typeof funds)[number]) => fund.name || (fund.kind === "EMERGENCY" ? messages.savings.emergencyFund : "");
+  const fundLabel = (fund: (typeof funds)[number]) => fund.name || messages.savings.defaultAccount;
+  const goalLabel = (goal: Goal) => (goal.kind === "EMERGENCY" ? messages.savings.emergencyFund : (goal.name ?? ""));
   const fundNames = new Map(funds.map((fund) => [fund.id, fundLabel(fund)]));
   type Fund = (typeof funds)[number];
+  type Goal = (typeof goals)[number];
   // What a fund earns at its rates today ("15% up to $10,000, then 6% · about $5 a day, $150 a month"), and when a
   // promotional rate ends, what it earns after.
   const earning = (fund: Fund) => {
@@ -129,70 +129,26 @@ export default async function SavingsPage({ params }: PageProps<"/[locale]/savin
     </>
   );
 
-  // An account in the list: its balance, its target's progress when it has one, and what it earns. Tapping it opens
-  // its sheet, where everything about it is set in plain parts, each saved on its own.
+  // An account in the list: its balance and what it earns. Tapping it opens its sheet, where everything about it is
+  // set in plain parts, each saved on its own.
   const accountSummary = (fund: Fund) => (
-    <span className="block space-y-2">
+    <span className="block space-y-1">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 truncate font-medium">
-          {fundLabel(fund)}
-          {fund.kind === "EMERGENCY" && fund.name ? <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs font-normal text-muted-foreground">{messages.savings.emergencyFund}</span> : null}
-        </span>
+        <span className="min-w-0 truncate font-medium">{fundLabel(fund)}</span>
         <span className="flex shrink-0 items-center gap-1">
           <Money cents={fund.balanceCents} className="text-lg text-gain" currency={fund.currency} />
           <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
         </span>
       </span>
-      {fund.goalCents > 0 ? (
-        <>
-          <Progress balanceCents={fund.balanceCents} goalCents={fund.goalCents} />
-          <span className={cn("block text-xs", fund.pendingCents > 0 ? "text-muted-foreground" : "text-gain")}>
-            {fund.pendingCents > 0
-              ? <>{messages.savings.goal} <Money cents={fund.goalCents} currency={fund.currency} /> · {messages.savings.pending}: <Money cents={fund.pendingCents} currency={fund.currency} /></>
-              : messages.savings.reached}
-          </span>
-        </>
-      ) : null}
       <span className={cn("block text-xs", fund.interestRateBps ? "text-sky-400" : "text-muted-foreground")}>{earning(fund) ?? messages.savings.noRate}</span>
+      {fund.mainCents === null ? <span className="block text-xs text-warning">{messages.savings.noRateToMain}</span> : null}
     </span>
-  );
-
-  const emergencyTarget = (fund: Fund) => (
-    <>
-      <dl className="divide-y divide-border text-sm">
-        <div className="flex items-center justify-between px-4 py-3">
-          <dt>
-            <InfoDialog closeLabel={messages.common.close} label={messages.savings.averageSpending} title={messages.savings.averageBreakdown}>
-              {averageBreakdown}
-            </InfoDialog>{" "}
-            <span className="text-muted-foreground">{format(messages.savings.timesMonths, { months: fund.coverMonths })}</span>
-            {average.excluded.length > 0 ? (
-              <span className="block text-xs text-muted-foreground">
-                {format(messages.savings.withoutWorkCosts, { categories: average.excluded.map(({ category }) => categoryLabel(category, messages.categories)).join(", ") })}
-              </span>
-            ) : null}
-          </dt>
-          <dd><Money cents={fund.emergencyCents} /></dd>
-        </div>
-        <div className="flex items-center justify-between px-4 py-3">
-          <dt>+ {messages.savings.installmentsOwed}</dt>
-          <dd><Money cents={installmentsOwedCents} /></dd>
-        </div>
-        <div className="flex items-center justify-between px-4 py-3 font-semibold">
-          <dt>= {messages.savings.goal}</dt>
-          <dd><Money cents={fund.goalCents} /></dd>
-        </div>
-      </dl>
-      <EmergencyMonthsForm coverMonths={fund.coverMonths} fundId={fund.id} locale={locale} messages={messages} name={fund.name ?? ""} />
-    </>
   );
 
   const accountSheet = (fund: Fund) => (
     <>
-      <SheetPart title={messages.savings.settings}>
-        {fund.kind === "EMERGENCY"
-          ? emergencyTarget(fund)
-          : <GoalForm initial={{ id: fund.id, name: fund.name ?? "", target: fund.targetCents ? (fund.targetCents / 100).toFixed(2) : "" }} locale={locale} messages={messages} />}
+      <SheetPart title={messages.savings.name}>
+        <AccountForm initial={{ id: fund.id, name: fund.name ?? "" }} locale={locale} messages={messages} optional={fund.kind === "EMERGENCY"} />
       </SheetPart>
       <SheetPart title={messages.savings.interest}>
         <FundInterestForm fundId={fund.id} initial={interestValues(fund)} locale={locale} messages={messages} />
@@ -200,19 +156,80 @@ export default async function SavingsPage({ params }: PageProps<"/[locale]/savin
       <SheetPart title={messages.savings.plannedDeposit}>
         <FundDepositForm fundId={fund.id} initial={depositValues(fund)} locale={locale} messages={messages} />
       </SheetPart>
-      {fund.kind === "GOAL" ? (
-        <div className="flex items-center justify-end gap-2 p-4 text-sm text-muted-foreground">
-          {messages.savings.archiveGoal}
-          <DeleteButton action={archiveGoalFund} confirmMessage={messages.savings.confirmArchiveGoal} id={fund.id} label={messages.savings.archiveGoal} locale={locale} />
-        </div>
-      ) : null}
+      <div className="flex items-center justify-end gap-2 p-4 text-sm text-muted-foreground">
+        {messages.savings.archiveAccount}
+        <DeleteButton action={archiveAccount} confirmMessage={messages.savings.confirmArchiveAccount} id={fund.id} label={messages.savings.archiveAccount} locale={locale} />
+      </div>
     </>
   );
+
+  // A goal in the list: what of the savings it holds (they fill the goals in order) against its amount.
+  const goalSummary = (goal: Goal) => (
+    <span className="block space-y-2">
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate font-medium">{goalLabel(goal)}</span>
+        <span className="flex shrink-0 items-center gap-1 text-sm">
+          {format(messages.savings.goalOf, { saved: formatCents(goal.savedCents, mainCurrency), goal: formatCents(goal.goalCents, mainCurrency) })}
+          <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </span>
+      </span>
+      <Progress balanceCents={goal.savedCents} goalCents={goal.goalCents} />
+      <span className={cn("block text-xs", goal.pendingCents > 0 ? "text-muted-foreground" : "text-gain")}>
+        {goal.pendingCents > 0 ? <>{messages.savings.pending}: <Money cents={goal.pendingCents} /></> : messages.savings.reached}
+      </span>
+    </span>
+  );
+
+  const goalSheet = (goal: Goal) => goal.kind === "EMERGENCY" ? (
+    <>
+      <dl className="divide-y divide-border border-b border-border text-sm">
+        <div className="flex items-center justify-between px-4 py-3">
+          <dt>
+            <InfoDialog closeLabel={messages.common.close} label={messages.savings.averageSpending} title={messages.savings.averageBreakdown}>
+              {averageBreakdown}
+            </InfoDialog>{" "}
+            <span className="text-muted-foreground">{format(messages.savings.timesMonths, { months: goal.coverMonths })}</span>
+            {average.excluded.length > 0 ? (
+              <span className="block text-xs text-muted-foreground">
+                {format(messages.savings.withoutWorkCosts, { categories: average.excluded.map(({ category }) => categoryLabel(category, messages.categories)).join(", ") })}
+              </span>
+            ) : null}
+          </dt>
+          <dd><Money cents={goal.emergencyCents} /></dd>
+        </div>
+        <div className="flex items-center justify-between px-4 py-3">
+          <dt>+ {messages.savings.installmentsOwed}</dt>
+          <dd><Money cents={installmentsOwedCents} /></dd>
+        </div>
+        <div className="flex items-center justify-between px-4 py-3 font-semibold">
+          <dt>= {messages.savings.goal}</dt>
+          <dd><Money cents={goal.goalCents} /></dd>
+        </div>
+      </dl>
+      <EmergencyGoalForm coverMonths={goal.coverMonths} goalId={goal.id} locale={locale} messages={messages} />
+    </>
+  ) : (
+    <>
+      <GoalForm initial={{ id: goal.id, name: goal.name ?? "", target: ((goal.targetCents ?? 0) / 100).toFixed(2) }} locale={locale} messages={messages} />
+      <div className="flex items-center justify-end gap-2 px-4 pb-4 text-sm text-muted-foreground">
+        {messages.savings.archiveGoal}
+        <DeleteButton action={archiveGoal} confirmMessage={messages.savings.confirmArchiveGoal} id={goal.id} label={messages.savings.archiveGoal} locale={locale} />
+      </div>
+    </>
+  );
+
+  const rowClass = "block w-full px-4 py-4 text-left transition hover:bg-background/40";
 
   return (
     <div className="space-y-8">
       <div className="space-y-4">
-        <h1 className="font-display text-2xl font-semibold">{messages.savings.title}</h1>
+        <div className="flex items-end justify-between gap-3">
+          <h1 className="font-display text-2xl font-semibold">{messages.savings.title}</h1>
+          <div className="text-right">
+            <p className="text-xs text-muted-foreground">{messages.savings.totalSaved}</p>
+            <Money cents={totalCents} className="text-2xl text-gain" />
+          </div>
+        </div>
         <InfoDialog
           closeLabel={messages.common.close}
           label={messages.savings.move}
@@ -225,24 +242,41 @@ export default async function SavingsPage({ params }: PageProps<"/[locale]/savin
 
       <Section
         action={(
-          <InfoDialog closeLabel={messages.common.close} label={`+ ${messages.savings.addGoal}`} title={messages.savings.addGoal} triggerClassName="text-sm font-medium text-primary">
-            <GoalForm currencies={currencies} locale={locale} messages={messages} />
+          <InfoDialog closeLabel={messages.common.close} label={`+ ${messages.savings.addAccount}`} title={messages.savings.addAccount} triggerClassName="text-sm font-medium text-primary">
+            <AccountForm currencies={currencies} locale={locale} messages={messages} />
           </InfoDialog>
         )}
-        title={messages.savings.goals}
+        title={messages.savings.accounts}
       >
         <p className="-mt-1 text-sm text-muted-foreground">{messages.savings.accountsHint}</p>
         <Card>
           <ul className="divide-y divide-border">
-            {[...(emergency ? [emergency] : []), ...goals].map((fund) => (
+            {funds.map((fund) => (
               <li key={fund.id}>
-                <InfoDialog
-                  closeLabel={messages.common.close}
-                  label={accountSummary(fund)}
-                  title={fundLabel(fund)}
-                  triggerClassName="block w-full px-4 py-4 text-left transition hover:bg-background/40"
-                >
+                <InfoDialog closeLabel={messages.common.close} label={accountSummary(fund)} title={fundLabel(fund)} triggerClassName={rowClass}>
                   {accountSheet(fund)}
+                </InfoDialog>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </Section>
+
+      <Section
+        action={(
+          <InfoDialog closeLabel={messages.common.close} label={`+ ${messages.savings.addGoal}`} title={messages.savings.addGoal} triggerClassName="text-sm font-medium text-primary">
+            <GoalForm locale={locale} messages={messages} />
+          </InfoDialog>
+        )}
+        title={messages.savings.goals}
+      >
+        <p className="-mt-1 text-sm text-muted-foreground">{messages.savings.goalsHint}</p>
+        <Card>
+          <ul className="divide-y divide-border">
+            {goals.map((goal) => (
+              <li key={goal.id}>
+                <InfoDialog closeLabel={messages.common.close} label={goalSummary(goal)} title={goalLabel(goal)} triggerClassName={rowClass}>
+                  {goalSheet(goal)}
                 </InfoDialog>
               </li>
             ))}

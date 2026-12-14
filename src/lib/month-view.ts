@@ -3,7 +3,7 @@ import "server-only";
 import { averageMonthlySpending } from "@/lib/averages";
 import { DAYS_PER_MONTH, incomePace, RARE_LOOKBACK_MONTHS, todaySoFar, typicalDailySpending } from "@/lib/daily-balance";
 import { addDays, billEvents, cardStatementEvents, expectedIncomeEvents, FORECAST_DAYS, forecastCash, monthOfKey, paydayEvents, plannedPurchaseEvents } from "@/lib/forecast";
-import { getCashWallets, getExchanges, getRecurringIncomes, getSavingsFunds, loadCashOnHand, loadLedgerRange } from "@/lib/ledger-data";
+import { getCashWallets, getExchanges, getRecurringIncomes, getSavingsFunds, getSavingsGoals, loadCashOnHand, loadLedgerRange } from "@/lib/ledger-data";
 import { getMainCurrency, getStatNames, getUserSettings } from "@/lib/queries";
 import { cardLayout, monthStatContext, type OtherCash, type SavingsSnapshot, type StatRef, type SummaryCardId } from "@/lib/stats";
 import { currenciesIn, forCurrency, summarizeMonth, type MonthSummary } from "@/lib/month-summary";
@@ -11,7 +11,7 @@ import { db } from "@/db/client";
 import { addMonths, dateKeyOf, monthDifference, monthKeyOf, type MonthKey } from "@/lib/months";
 import { occurrencesForMonth, unpaidCashOccurrences } from "@/lib/recurring";
 import { expectedPaydays, recurringIncomeRhythmOf } from "@/lib/recurring-income";
-import { emergencyFundGoal, fundBalance } from "@/lib/savings";
+import { emergencyFundGoal, fillGoals, fundBalance } from "@/lib/savings";
 import { DEPOSIT_MATCH_DAYS, depositDays, matchDeposits, projectSavings, type DepositMade, type GrowingFund } from "@/lib/savings-growth";
 import { installmentsOwed } from "@/lib/statements";
 import { convertCents, type ExchangeRates } from "@/lib/currency-conversion";
@@ -132,7 +132,7 @@ export async function loadCardSettings(userId: string, card: SummaryCardId, curr
   const showsConfigurable = stored !== undefined && [stored.headline, ...stored.grid].some((ref) => ref.includes(":"));
   const [cash, savings, statNames] = await Promise.all([
     shows("cashOnHand") ? loadCash(userId, wallets, settings.currency) : { cashOnHandCents: null, cashOnHandParts: null, otherCash: [] },
-    shows("savings") ? loadSavingsSnapshot(userId, currentMonth, settings.currency) : null,
+    shows("savings") ? loadSavingsSnapshot(userId, currentMonth) : null,
     showsConfigurable ? getStatNames(userId) : null,
   ]);
   return { settings, ...cash, savings, statNames };
@@ -171,49 +171,62 @@ export async function loadYearView(userId: string, endMonth: MonthKey) {
   return { data, categories: data.categories, months, currency, allSavingsMovements: allData.savingsMovements };
 }
 
-/** Savings funds with balances, and the emergency fund goal from average spending and installments owed. */
+/**
+ * Savings accounts with their balances, all of them together in the main currency (accounts in other currencies at
+ * today's rate; one with no rate known is left out of the total), and the goals filled in order from that total
+ * (`fillGoals`), the emergency goal's amount from average spending and installments owed.
+ */
 export async function loadSavingsView(userId: string, currentMonth: MonthKey) {
-  const [{ data, months, allSavingsMovements }, funds, { historyStartMonth }] = await Promise.all([loadYearView(userId, currentMonth), getSavingsFunds(userId), getUserSettings(userId)]);
-  // The emergency fund covers living without income, so the costs of working (the categories income groups deduct,
+  const [{ data, months, allSavingsMovements }, funds, goals, { historyStartMonth, currency }] = await Promise.all([
+    loadYearView(userId, currentMonth), getSavingsFunds(userId), getSavingsGoals(userId), getUserSettings(userId),
+  ]);
+  // The emergency goal covers living without income, so the costs of working (the categories income groups deduct,
   // like gas for rideshare) stay out: they stop with the work, as days off count them.
   const workCategoryIds = [...new Set(data.incomeGroups.flatMap((group) => group.deductCategoryIds))];
   const average = averageSince(months, historyStartMonth, workCategoryIds);
   const installmentsOwedCents = installmentsOwed(data.statements);
+  const rates = await loadExchangeRates(currency, funds.map((fund) => fund.currency), userId);
+
+  const accounts = funds.map((fund) => {
+    const balanceCents = fundBalance(allSavingsMovements, fund.id);
+    const rate = fund.currency === currency ? null : rates.get(fund.currency);
+    // In the main currency, or null when there's no rate for its currency.
+    const mainCents = rate === null ? balanceCents : rate ? convertCents(balanceCents, rate.rate) : null;
+    return { ...fund, balanceCents, mainCents };
+  });
+  const totalCents = accounts.reduce((sum, account) => sum + (account.mainCents ?? 0), 0);
+  const emergencyCents = average.totalCents;
+  const goalAmounts = goals.map((goal) => {
+    if (goal.kind !== "EMERGENCY") return { ...goal, emergencyCents: 0, goalCents: goal.targetCents ?? 0 };
+    const { emergencyCents: monthsCents, goalCents } = emergencyFundGoal({ averageMonthlyCents: emergencyCents, coverMonths: goal.coverMonths, installmentsOwedCents, balanceCents: 0 });
+    return { ...goal, emergencyCents: monthsCents, goalCents };
+  });
 
   return {
     average,
     months,
+    currency,
     installmentsOwedCents,
     movements: allSavingsMovements,
-    // Each fund's balance is in its own currency; the emergency fund's goal is in the main currency.
-    funds: funds.map((fund) => {
-      const balanceCents = fundBalance(allSavingsMovements, fund.id);
-      const goal = fund.kind === "EMERGENCY"
-        ? emergencyFundGoal({ averageMonthlyCents: average.totalCents, coverMonths: fund.coverMonths, installmentsOwedCents, balanceCents })
-        : { emergencyCents: 0, goalCents: fund.targetCents ?? 0, pendingCents: Math.max(0, (fund.targetCents ?? 0) - balanceCents) };
-      return { ...fund, balanceCents, ...goal };
-    }),
+    accounts,
+    totalCents,
+    goals: fillGoals(totalCents, goalAmounts),
   };
 }
 
 /**
- * Savings now in the main currency, for the savings stat: each fund's balance and goal, as on the Savings page, with
- * funds in other currencies counted at today's rate (one with no rate known is left out).
+ * Savings now in the main currency, for the savings stat: each account's balance (in another currency at today's
+ * rate; one with no rate known is left out) and the goals, as on the Savings page.
  */
-export async function loadSavingsSnapshot(userId: string, currentMonth: MonthKey, mainCurrency: string): Promise<SavingsSnapshot> {
-  const { funds, installmentsOwedCents } = await loadSavingsView(userId, currentMonth);
-  const rates = await loadExchangeRates(mainCurrency, funds.map((fund) => fund.currency), userId);
-  const counted = funds.flatMap((fund) => {
-    if (fund.currency === mainCurrency) return [{ ...fund, original: null as { currency: string; cents: number } | null }];
-    const rate = rates.get(fund.currency);
-    if (!rate) return [];
-    // The emergency fund's goal is worked out in the main currency already; a goal fund's target is in its own.
-    const goalCents = fund.kind === "EMERGENCY" ? fund.goalCents : convertCents(fund.goalCents, rate.rate);
-    return [{ ...fund, balanceCents: convertCents(fund.balanceCents, rate.rate), goalCents, original: { currency: fund.currency, cents: fund.balanceCents } }];
-  });
-  const emergency = counted.find((fund) => fund.kind === "EMERGENCY");
+export async function loadSavingsSnapshot(userId: string, currentMonth: MonthKey): Promise<SavingsSnapshot> {
+  const { accounts, goals, installmentsOwedCents, currency } = await loadSavingsView(userId, currentMonth);
+  const emergency = goals.find((goal) => goal.kind === "EMERGENCY");
   return {
-    funds: counted.map(({ kind, name, balanceCents, goalCents, original }) => ({ kind, name, balanceCents, goalCents, ...(original ? { original } : {}) })),
+    funds: accounts.flatMap((account) => account.mainCents === null ? [] : [{
+      kind: account.kind, name: account.name, balanceCents: account.mainCents,
+      ...(account.currency !== currency ? { original: { currency: account.currency, cents: account.balanceCents } } : {}),
+    }]),
+    goals: goals.map(({ kind, name, goalCents }) => ({ kind, name, goalCents })),
     emergency: emergency ? { coverMonths: emergency.coverMonths, emergencyCents: emergency.emergencyCents, installmentsOwedCents } : null,
   };
 }

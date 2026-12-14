@@ -356,11 +356,15 @@ test("moving money into savings changes none of the month's figures or forecasts
   assert.deepEqual(figures(saved), figures(base));
 });
 
-test("savings adds up each fund and reads against the funds' goals", () => {
+test("savings adds up each account and reads against the goals together", () => {
   const savings = {
     funds: [
-      { kind: "EMERGENCY" as const, name: null, balanceCents: 300000, goalCents: 9000000 },
-      { kind: "GOAL" as const, name: "Trip", balanceCents: 50000, goalCents: 200000 },
+      { kind: "EMERGENCY" as const, name: null, balanceCents: 300000 },
+      { kind: "GOAL" as const, name: "Nu", balanceCents: 50000 },
+    ],
+    goals: [
+      { kind: "EMERGENCY" as const, name: null, goalCents: 9000000 },
+      { kind: "TARGET" as const, name: "Trip", goalCents: 200000 },
     ],
     emergency: { coverMonths: 3, emergencyCents: 8500000, installmentsOwedCents: 500000 },
   };
@@ -369,7 +373,7 @@ test("savings adds up each fund and reads against the funds' goals", () => {
   assert.deepEqual(resolveStats(["savings"], withSavings, en)[0].value, { cents: 350000, tone: "gain", note: { text: "Goal $92,000.00 · $88,500.00 to go", tone: "muted" } });
   const working = explainStat("savings", withSavings, en, "en");
   assert.deepEqual(working.blocks.map((lines) => lines.map((line) => [line.op, line.label, line.figure])), [
-    [[undefined, "Emergency fund", { cents: 300000 }], ["+", "Trip", { cents: 50000 }], ["=", "Savings", { cents: 350000 }]],
+    [[undefined, "Savings", { cents: 300000 }], ["+", "Nu", { cents: 50000 }], ["=", "Savings", { cents: 350000 }]],
     [
       [undefined, "Average spending × 3 months", { cents: 8500000 }],
       ["+", "Installments owed", { cents: 500000 }],

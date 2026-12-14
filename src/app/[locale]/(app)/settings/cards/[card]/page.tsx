@@ -42,7 +42,7 @@ export default async function SummaryCardEditorPage({ params }: PageProps<"/[loc
 
   const settingsWithCash = Promise.all([getUserSettings(userId), getCashWallets(userId)])
     .then(async ([settings, wallets]) => {
-      const [cash, savings] = await Promise.all([loadCash(userId, wallets, settings.currency), loadSavingsSnapshot(userId, currentMonth, settings.currency)]);
+      const [cash, savings] = await Promise.all([loadCash(userId, wallets, settings.currency), loadSavingsSnapshot(userId, currentMonth)]);
       return { settings, ...cash, savings };
     });
   const [view, { settings, cashOnHandCents, cashOnHandParts, otherCash, savings }, groups, statNames, categories, items, sources] = await Promise.all([

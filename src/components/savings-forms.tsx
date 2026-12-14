@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { createGoalFund, createSavingsMovement, updateSavingsFund } from "@/app/actions/savings";
+import { createAccount, createGoal, createSavingsMovement, renameAccount, updateGoal } from "@/app/actions/savings";
 import type { FormState } from "@/app/actions/form-state";
 import type { Messages } from "@/i18n/dictionaries";
 import { MoneyInput } from "./amount-input";
@@ -82,19 +82,15 @@ export function useCloseOnSave(savedAt: number | undefined) {
   return formRef;
 }
 
-/** The emergency fund's optional name (where it sits, like "Nu") and how many months of spending it should cover. */
-export function EmergencyMonthsForm({ locale, fundId, coverMonths, name, messages }: { locale: string; fundId: string; coverMonths: number; name: string; messages: Messages }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(updateSavingsFund, {});
+/** How many months of spending the emergency goal covers. */
+export function EmergencyGoalForm({ locale, goalId, coverMonths, messages }: { locale: string; goalId: string; coverMonths: number; messages: Messages }) {
+  const [state, formAction, pending] = useActionState<FormState, FormData>(updateGoal, {});
   const formRef = useCloseOnSave(state.savedAt);
-  const errors = state.fieldErrors ?? {};
   return (
     <form className="space-y-5 p-4" onSubmit={(event) => submitWithoutReset(event, formAction)} ref={formRef}>
       <input name="locale" type="hidden" value={locale} />
-      <input name="id" type="hidden" value={fundId} />
-      <Field error={errors.name} errors={messages.errors} htmlFor="emergency-name" label={messages.savings.emergencyName}>
-        <input className={inputClass} defaultValue={name} id="emergency-name" maxLength={40} name="name" placeholder={messages.savings.emergencyFund} />
-      </Field>
-      <Field error={errors.coverMonths} errors={messages.errors} htmlFor="cover-months" label={messages.savings.coverMonths}>
+      <input name="id" type="hidden" value={goalId} />
+      <Field error={state.fieldErrors?.coverMonths} errors={messages.errors} htmlFor="cover-months" label={messages.savings.coverMonths}>
         <input className={`${inputClass} font-mono`} defaultValue={coverMonths} id="cover-months" inputMode="numeric" max={24} min={1} name="coverMonths" required type="number" />
       </Field>
       {state.error ? <p className="text-sm text-loss" role="alert">{messages.errors[state.error]}</p> : null}
@@ -104,22 +100,57 @@ export function EmergencyMonthsForm({ locale, fundId, coverMonths, name, message
 }
 
 /**
- * Adds a savings account, or edits one when `initial` is given; its target is optional. A new account picks its
- * currency from `currencies` (the main one first). Once saved, the sheet it opened in closes (a new one's form is
- * cleared by React's form reset).
+ * Adds a savings account (a name, and a currency from `currencies`, the main one first), or renames one when
+ * `initial` is given. `optional` lets the name be blank (the first account, shown as "Savings").
  */
-export function GoalForm({ locale, messages, initial, currencies = [] }: {
+export function AccountForm({ locale, messages, initial, optional = false, currencies = [] }: {
   locale: string;
   messages: Messages;
-  initial?: { id: string; name: string; target: string };
+  initial?: { id: string; name: string };
+  optional?: boolean;
   currencies?: string[];
 }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(initial ? updateSavingsFund : createGoalFund, {});
+  const [state, formAction, pending] = useActionState<FormState, FormData>(initial ? renameAccount : createAccount, {});
+  const formRef = useCloseOnSave(state.savedAt);
+  const errors = state.fieldErrors ?? {};
+  const idPrefix = initial ? `account-${initial.id}` : "account-new";
+  return (
+    // An edit saves without React's form reset, which would show the old name until the page catches up; a new
+    // account's form is cleared by it.
+    <form
+      action={initial ? undefined : formAction}
+      className="space-y-5 p-4"
+      onSubmit={initial ? (event) => submitWithoutReset(event, formAction) : undefined}
+      ref={formRef}
+    >
+      <input name="locale" type="hidden" value={locale} />
+      {initial ? <input name="id" type="hidden" value={initial.id} /> : null}
+      <Field error={errors.name} errors={messages.errors} htmlFor={`${idPrefix}-name`} label={messages.savings.accountName}>
+        <input
+          className={inputClass} defaultValue={initial?.name} id={`${idPrefix}-name`} maxLength={40} name="name"
+          placeholder={optional ? messages.savings.defaultAccount : messages.savings.accountNamePlaceholder} required={!optional}
+        />
+      </Field>
+      {!initial && currencies.length > 1 ? (
+        <Field error={errors.currency} errors={messages.errors} label={messages.add.currency}>
+          <div className="flex flex-wrap gap-2">
+            {currencies.map((code, index) => <Chip defaultChecked={index === 0} key={code} label={code} name="currency" value={code} />)}
+          </div>
+        </Field>
+      ) : null}
+      {state.error ? <p className="text-sm text-loss" role="alert">{messages.errors[state.error]}</p> : null}
+      <SubmitButton label={initial ? messages.common.saveChanges : messages.savings.addAccount} pending={pending} pendingLabel={messages.common.saving} />
+    </form>
+  );
+}
+
+/** Adds a savings goal (a name and a target in the main currency), or edits one when `initial` is given. */
+export function GoalForm({ locale, messages, initial }: { locale: string; messages: Messages; initial?: { id: string; name: string; target: string } }) {
+  const [state, formAction, pending] = useActionState<FormState, FormData>(initial ? updateGoal : createGoal, {});
+  const formRef = useCloseOnSave(state.savedAt);
   const errors = state.fieldErrors ?? {};
   const idPrefix = initial ? `goal-${initial.id}` : "goal-new";
-  const formRef = useCloseOnSave(state.savedAt);
   return (
-    // An edit saves without React's form reset, which would show the old values until the page catches up.
     <form
       action={initial ? undefined : formAction}
       className="space-y-5 p-4"
@@ -131,13 +162,6 @@ export function GoalForm({ locale, messages, initial, currencies = [] }: {
       <Field error={errors.name} errors={messages.errors} htmlFor={`${idPrefix}-name`} label={messages.savings.goalName}>
         <input className={inputClass} defaultValue={initial?.name} id={`${idPrefix}-name`} maxLength={40} name="name" placeholder={messages.savings.goalNamePlaceholder} required />
       </Field>
-      {!initial && currencies.length > 1 ? (
-        <Field error={errors.currency} errors={messages.errors} label={messages.add.currency}>
-          <div className="flex flex-wrap gap-2">
-            {currencies.map((code, index) => <Chip defaultChecked={index === 0} key={code} label={code} name="currency" value={code} />)}
-          </div>
-        </Field>
-      ) : null}
       <Field error={errors.target} errors={messages.errors} htmlFor={`${idPrefix}-target`} label={messages.savings.target}>
         <MoneyInput className={`${inputClass} font-mono`} defaultValue={initial?.target} id={`${idPrefix}-target`} name="target" />
       </Field>

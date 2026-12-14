@@ -95,6 +95,15 @@ export async function getIncomeGroups(userId: string, { activeOnly = false } = {
   return groups.map(({ deductions, ...group }) => ({ ...group, deductCategoryIds: deductions.map((deduction) => deduction.categoryId) }));
 }
 
+/** Savings goals still active: the emergency goal first, then the others oldest first (the order they're filled in). */
+export function getSavingsGoals(userId: string) {
+  return db.savingsGoal.findMany({
+    where: { userId, archivedAt: null },
+    select: { id: true, kind: true, name: true, targetCents: true, coverMonths: true },
+    orderBy: [{ kind: "asc" }, { createdAt: "asc" }],
+  });
+}
+
 export function getSavingsFunds(userId: string) {
   return db.savingsFund.findMany({
     where: { userId, archivedAt: null },

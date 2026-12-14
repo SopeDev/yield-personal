@@ -82,6 +82,7 @@ model User {
   recurringOccurrences RecurringOccurrence[]
   statementPayments    StatementPayment[]
   savingsFunds         SavingsFund[]
+  savingsGoals         SavingsGoal[]
   savingsMovements     SavingsMovement[]
   currencyExchanges    CurrencyExchange[]
   expenseItems         ExpenseItem[]
@@ -421,8 +422,10 @@ enum SavingsFundKind {
   @@map("savings_fund_kind")
 }
 
-/// A pot of saved money. The emergency fund's target is derived (months of average spending plus installments
-/// owed); other goals have a fixed `targetCents`.
+/// A savings account: where saved money sits (a bank or app account), with its balance from its movements, its
+/// interest, and a planned deposit. Goals are separate (`SavingsGoal`) and measure all accounts together. `kind`,
+/// `targetEnc` and `coverMonths` are from when each fund was its own goal: the emergency fund's account keeps
+/// `EMERGENCY` (shown as "Savings" without a name of its own), and its target moved to the goals.
 model SavingsFund {
   id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId      String            @map("user_id") @db.Uuid
@@ -456,6 +459,34 @@ model SavingsFund {
 
   @@index([userId])
   @@map("savings_funds")
+}
+
+enum SavingsGoalKind {
+  /// Months of average spending (without work costs) plus installments owed: every user has one.
+  EMERGENCY
+  /// A fixed target amount.
+  TARGET
+
+  @@map("savings_goal_kind")
+}
+
+/// A savings goal, measured against everything in savings (every account, in the main currency): the goals are filled
+/// in order, the emergency goal first, then the others oldest first.
+model SavingsGoal {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String          @map("user_id") @db.Uuid
+  kind        SavingsGoalKind
+  /// Encrypted (src/lib/field-crypto.ts) with the savings funds' contexts, since they were copied from there as they
+  /// were; the client reads them as `name` and `targetCents` (src/db/encryption.ts). The target is in the main currency.
+  nameEnc     String?         @map("name_enc")
+  targetEnc   String?         @map("target_enc")
+  coverMonths Int             @default(3) @map("cover_months")
+  archivedAt  DateTime?       @map("archived_at") @db.Timestamptz(6)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("savings_goals")
 }
 
 /// Money moved into (positive) or out of (negative) a savings fund, in centavos.

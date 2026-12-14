@@ -40,6 +40,12 @@ export const ENCRYPTED_FIELDS = {
     depositCents: { copy: "depositEnc", column: "deposit_enc", kind: "int", optional: true, context: "savings_funds.deposit_cents" },
     interestCapCents: { copy: "interestCapEnc", column: "interest_cap_enc", kind: "int", optional: true, context: "savings_funds.interest_cap_cents" },
   },
+  // A goal's name and target were copied from the savings funds encrypted as they were, so they keep those contexts
+  // (the deploy's encryption pass then sees the funds' columns, which it already covers).
+  SavingsGoal: {
+    name: { copy: "nameEnc", column: "name_enc", kind: "text", optional: true, context: "savings_funds.name" },
+    targetCents: { copy: "targetEnc", column: "target_enc", kind: "int", optional: true, context: "savings_funds.target_cents" },
+  },
   SavingsMovement: {
     amountCents: { copy: "amountEnc", column: "amount_enc", kind: "int", optional: false, context: "savings_movements.amount_cents" },
     note: { copy: "noteEnc", column: "note_enc", kind: "text", optional: true, context: "savings_movements.note" },
@@ -198,6 +204,10 @@ export function withEncryption(base: PrismaClient) {
         targetCents: { needs: { targetEnc: true }, compute: (row) => optionalInt(row.targetEnc, F.SavingsFund.targetCents.context) },
         depositCents: { needs: { depositEnc: true }, compute: (row) => optionalInt(row.depositEnc, F.SavingsFund.depositCents.context) },
         interestCapCents: { needs: { interestCapEnc: true }, compute: (row) => optionalInt(row.interestCapEnc, F.SavingsFund.interestCapCents.context) },
+      },
+      savingsGoal: {
+        name: { needs: { nameEnc: true }, compute: (row) => optionalText(row.nameEnc, F.SavingsGoal.name.context) },
+        targetCents: { needs: { targetEnc: true }, compute: (row) => optionalInt(row.targetEnc, F.SavingsGoal.targetCents.context) },
       },
       savingsMovement: {
         amountCents: { needs: { amountEnc: true }, compute: (row) => requiredInt(row.amountEnc, F.SavingsMovement.amountCents.context) },
