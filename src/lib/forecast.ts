@@ -7,7 +7,9 @@ import { statementDates, statementMonthOf, type BillingCycle, type Statement } f
 
 /** How far ahead the cash forecast looks: two years. */
 export const FORECAST_DAYS = 730;
-/** Days the forecast shows at once (about three months); its chart scrolls sideways through the rest. */
+/** How far ahead the forecast's chart can show, the first by default: three and six months, a year, two years. */
+export const FORECAST_RANGES = [{ days: 90, key: "range3m" }, { days: 182, key: "range6m" }, { days: 365, key: "range1y" }, { days: FORECAST_DAYS, key: "range2y" }] as const;
+/** Days the forecast's month ends and upcoming list cover: about three months. */
 export const FORECAST_WINDOW_DAYS = 90;
 /** Days near enough to forecast with some confidence; the line is drawn fainter after them. */
 export const FORECAST_SURE_DAYS = 30;

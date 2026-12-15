@@ -7,7 +7,7 @@ import { format, getDictionary } from "@/i18n/dictionaries";
 import { requireUserId } from "@/lib/auth-user";
 import { cn } from "@/lib/cn";
 import { formatShortDate } from "@/lib/dates";
-import { FORECAST_SURE_DAYS, FORECAST_WINDOW_DAYS, monthOfKey } from "@/lib/forecast";
+import { FORECAST_RANGES, FORECAST_SURE_DAYS, FORECAST_WINDOW_DAYS, monthOfKey } from "@/lib/forecast";
 import { currencySymbol, formatCents, formatWholeUnits } from "@/lib/money";
 import { dateFromKey, daysInMonth } from "@/lib/months";
 import { loadForecast } from "@/lib/month-view";
@@ -19,7 +19,7 @@ const chartDate = (dateKey: string, today: string, locale: Locale) => dateKey.sl
   : new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(dateFromKey(dateKey));
 
 /**
- * Cash on hand over the next two years, day by day, three months in view at a time: where it's headed from today's
+ * Cash on hand over the next two years, day by day, three months to two years in view: where it's headed from today's
  * cash at the recent pace of income and spending, with bills, card statements and recurring income on their dates,
  * where it stands in 30 days, and what's coming up in the first three months.
  */
@@ -62,7 +62,7 @@ export default async function ForecastPage({ params }: PageProps<"/[locale]/fore
   });
   const monthName = (dateKey: string) => new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(dateFromKey(dateKey)).replace(".", "");
   // Month starts under the chart; each January by its year.
-  const ticks = days.flatMap((day, index) => (day.date.endsWith("-01") ? [{ index, label: day.date.endsWith("-01-01") ? day.date.slice(0, 4) : monthName(day.date) }] : []));
+  const ticks = days.flatMap((day, index) => (day.date.endsWith("-01") ? [{ index, month: Number(day.date.slice(5, 7)), label: day.date.endsWith("-01-01") ? day.date.slice(0, 4) : monthName(day.date) }] : []));
   // The first three months, as the chart opens on them: the cash left at the end of each, and what's coming up.
   const windowDays = days.slice(0, FORECAST_WINDOW_DAYS + 1);
   const monthEnds = windowDays.filter((day) => Number(day.date.slice(8)) === daysInMonth(monthOfKey(day.date))).slice(0, 3);
@@ -87,10 +87,10 @@ export default async function ForecastPage({ params }: PageProps<"/[locale]/fore
         <div className="px-4 pb-3 pt-4">
           <ForecastChart
             days={chartDays}
-            labels={{ title: m.title, estimated: m.estimated, overdue: m.overdue, forecast: m.line, spending: m.spending, noEvents: m.noEvents, savings: m.savings, withSavings: m.withSavings }}
+            labels={{ title: m.title, estimated: m.estimated, overdue: m.overdue, forecast: m.line, spending: m.spending, noEvents: m.noEvents, savings: m.savings, withSavings: m.withSavings, range: m.range }}
+            ranges={FORECAST_RANGES.map((range) => ({ days: range.days, label: m[range.key] }))}
             sureDays={FORECAST_SURE_DAYS}
             ticks={ticks}
-            windowDays={FORECAST_WINDOW_DAYS}
           />
         </div>
         {monthEnds.length > 0 ? (
