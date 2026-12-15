@@ -19,7 +19,7 @@ const chartDate = (dateKey: string, today: string, locale: Locale) => dateKey.sl
   : new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(dateFromKey(dateKey));
 
 /**
- * Cash on hand over the next two years, day by day, three months to two years in view: where it's headed from today's
+ * Cash on hand over the next year, day by day, three months to a year in view: where it's headed from today's
  * cash at the recent pace of income and spending, with bills, card statements and recurring income on their dates,
  * where it stands in 30 days, and what's coming up in the first three months.
  */

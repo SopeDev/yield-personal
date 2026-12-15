@@ -5,10 +5,10 @@ import type { RecurringOccurrence } from "./recurring";
 import type { ExpectedPayday } from "./recurring-income";
 import { statementDates, statementMonthOf, type BillingCycle, type Statement } from "./statements";
 
-/** How far ahead the cash forecast looks: two years. */
-export const FORECAST_DAYS = 730;
-/** How far ahead the forecast's chart can show, the first by default: three and six months, a year, two years. */
-export const FORECAST_RANGES = [{ days: 90, key: "range3m" }, { days: 182, key: "range6m" }, { days: 365, key: "range1y" }, { days: FORECAST_DAYS, key: "range2y" }] as const;
+/** How far ahead the cash forecast looks: a year. */
+export const FORECAST_DAYS = 365;
+/** How far ahead the forecast's chart can show, the first by default: three and six months, a year. */
+export const FORECAST_RANGES = [{ days: 90, key: "range3m" }, { days: 182, key: "range6m" }, { days: FORECAST_DAYS, key: "range1y" }] as const;
 /** Days the forecast's month ends and upcoming list cover: about three months. */
 export const FORECAST_WINDOW_DAYS = 90;
 /** Days near enough to forecast with some confidence; the line is drawn fainter after them. */

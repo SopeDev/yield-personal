@@ -38,8 +38,8 @@ export function ForecastChart({ days: allDays, sureDays, ranges, ticks, labels }
   const days = allDays.slice(0, range + 1);
   const [picked, setSelected] = useState(0);
   const selected = Math.min(picked, days.length - 1);
-  // Every month labelled up to six months, then every other one, then every quarter (January always).
-  const every = range <= 186 ? 1 : range <= 366 ? 2 : 3;
+  // Every month labelled up to six months, then every other one (January always).
+  const every = range <= 186 ? 1 : 2;
   const shownTicks = ticks.filter((tick) => tick.index < days.length && (tick.month - 1) % every === 0);
   const plot = useRef<HTMLDivElement>(null);
   // What each day moves into savings, stacked on its spending bar.
