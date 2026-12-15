@@ -752,7 +752,7 @@
     "noEvents": "Just an average day",
     "howConverted": "Money in other currencies counts at {rates}.",
     "title": "Forecast",
-    "subtitle": "Your cash on hand for the next {days} days, if income and spending keep their recent pace.",
+    "subtitle": "Your cash on hand for the next two years, three months at a time (scroll the chart sideways for the rest), if income and spending keep their recent pace.",
     "cashNow": "Cash now",
     "inDays": "In {days} days",
     "endOf": "End of {month}",

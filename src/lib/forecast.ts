@@ -5,8 +5,10 @@ import type { RecurringOccurrence } from "./recurring";
 import type { ExpectedPayday } from "./recurring-income";
 import { statementDates, statementMonthOf, type BillingCycle, type Statement } from "./statements";
 
-/** How far ahead the cash forecast looks. */
-export const FORECAST_DAYS = 90;
+/** How far ahead the cash forecast looks: two years. */
+export const FORECAST_DAYS = 730;
+/** Days the forecast shows at once (about three months); its chart scrolls sideways through the rest. */
+export const FORECAST_WINDOW_DAYS = 90;
 /** Days near enough to forecast with some confidence; the line is drawn fainter after them. */
 export const FORECAST_SURE_DAYS = 30;
 

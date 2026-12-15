@@ -7,18 +7,21 @@ import { format, getDictionary } from "@/i18n/dictionaries";
 import { requireUserId } from "@/lib/auth-user";
 import { cn } from "@/lib/cn";
 import { formatShortDate } from "@/lib/dates";
-import { FORECAST_DAYS, FORECAST_SURE_DAYS, monthOfKey } from "@/lib/forecast";
+import { FORECAST_SURE_DAYS, FORECAST_WINDOW_DAYS, monthOfKey } from "@/lib/forecast";
 import { currencySymbol, formatCents, formatWholeUnits } from "@/lib/money";
 import { dateFromKey, daysInMonth } from "@/lib/months";
 import { loadForecast } from "@/lib/month-view";
 import { todayKey } from "@/lib/today";
 
 const shortDate = (dateKey: string, locale: Locale) => formatShortDate(dateFromKey(dateKey), locale);
+/** "Nov 1", or "Nov 1, 2027" for a day in another year than today's. */
+const chartDate = (dateKey: string, today: string, locale: Locale) => dateKey.slice(0, 4) === today.slice(0, 4) ? shortDate(dateKey, locale)
+  : new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(dateFromKey(dateKey));
 
 /**
- * Cash on hand over the next three months, day by day: where it's headed from today's cash at the recent pace of
- * income and spending, with bills, card statements and recurring income on their dates, where it stands in 30 days,
- * and what's coming up.
+ * Cash on hand over the next two years, day by day, three months in view at a time: where it's headed from today's
+ * cash at the recent pace of income and spending, with bills, card statements and recurring income on their dates,
+ * where it stands in 30 days, and what's coming up in the first three months.
  */
 export default async function ForecastPage({ params }: PageProps<"/[locale]/forecast">) {
   const { locale } = await params;
@@ -50,7 +53,7 @@ export default async function ForecastPage({ params }: PageProps<"/[locale]/fore
   const chartDays: ForecastChartDay[] = days.map((day, index) => {
     const savings = forecast.savings?.[index];
     return {
-      label: day.date === today ? `${messages.common.today} · ${shortDate(day.date, locale)}` : shortDate(day.date, locale),
+      label: day.date === today ? `${messages.common.today} · ${shortDate(day.date, locale)}` : chartDate(day.date, today, locale),
       cents: day.cents,
       spendingCents: day.spendingCents,
       savings: savings ? { totalCents: day.cents + savings.savingsCents, savingsCents: savings.savingsCents, interestCents: savings.interestCents } : null,
@@ -58,10 +61,12 @@ export default async function ForecastPage({ params }: PageProps<"/[locale]/fore
     };
   });
   const monthName = (dateKey: string) => new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(dateFromKey(dateKey)).replace(".", "");
-  const ticks = days.flatMap((day, index) => (day.date.endsWith("-01") ? [{ index, label: monthName(day.date) }] : []));
-  // The cash left at the end of each month the forecast reaches.
-  const monthEnds = days.filter((day) => Number(day.date.slice(8)) === daysInMonth(monthOfKey(day.date)));
-  const upcoming = days.filter((day) => day.events.length > 0);
+  // Month starts under the chart; each January by its year.
+  const ticks = days.flatMap((day, index) => (day.date.endsWith("-01") ? [{ index, label: day.date.endsWith("-01-01") ? day.date.slice(0, 4) : monthName(day.date) }] : []));
+  // The first three months, as the chart opens on them: the cash left at the end of each, and what's coming up.
+  const windowDays = days.slice(0, FORECAST_WINDOW_DAYS + 1);
+  const monthEnds = windowDays.filter((day) => Number(day.date.slice(8)) === daysInMonth(monthOfKey(day.date))).slice(0, 3);
+  const upcoming = windowDays.filter((day) => day.events.length > 0);
 
   return (
     <div className="space-y-8">
@@ -85,11 +90,12 @@ export default async function ForecastPage({ params }: PageProps<"/[locale]/fore
             labels={{ title: m.title, estimated: m.estimated, overdue: m.overdue, forecast: m.line, spending: m.spending, noEvents: m.noEvents, savings: m.savings, withSavings: m.withSavings }}
             sureDays={FORECAST_SURE_DAYS}
             ticks={ticks}
+            windowDays={FORECAST_WINDOW_DAYS}
           />
         </div>
         {monthEnds.length > 0 ? (
           <dl className={cn("grid divide-x divide-border text-center", monthEnds.length === 3 ? "grid-cols-3" : monthEnds.length === 2 ? "grid-cols-2" : "grid-cols-1")}>
-            {monthEnds.slice(0, 3).map((day) => (
+            {monthEnds.map((day) => (
               <div className="px-2 py-3" key={day.date}>
                 <dt className="text-xs text-muted-foreground">{format(m.endOf, { month: monthName(day.date) })}</dt>
                 <dd>
@@ -133,7 +139,7 @@ export default async function ForecastPage({ params }: PageProps<"/[locale]/fore
 
       <Section title={m.howTitle}>
         <Card className="space-y-2 px-4 py-4 text-sm text-muted-foreground">
-          <p>{format(m.subtitle, { days: FORECAST_DAYS })}</p>
+          <p>{m.subtitle}</p>
           <p>{format(m.how, {
             pace: formatWholeUnits(forecast.paceDailyCents, currency),
             spending: formatWholeUnits(forecast.cashDailyCents, currency),
